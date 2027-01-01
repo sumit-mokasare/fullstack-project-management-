@@ -1,45 +1,39 @@
 import { useState } from "react";
-import { useLocation, useNavigate, Link } from "react-router-dom";
-import { Mail, AlertCircle, CheckCircle, Send } from "lucide-react";
+import { useLocation, Link } from "react-router-dom";
+import { Mail, Send } from "lucide-react";
 import AuthLayout from "./AuthLayout";
 import { api } from "@/lib/api";
 import { ButtonSpinner } from "@/components/ui/Spinner";
+import { emailSchema } from "@/lib/velidetorSchema";
+import { useToast } from "@/context/ToastContext";
 
 export default function VerifyEmail() {
   const location = useLocation();
-  const navigate = useNavigate();
+  const toast = useToast();
   const [email, setEmail] = useState(location.state?.email || "");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
+  const [fieldError, setFieldError] = useState("");
 
   const handleResend = async (e) => {
     e.preventDefault();
-    setError("");
+    setFieldError("");
+    const result = emailSchema.safeParse(email);
+    if (!result.success) {
+      setFieldError(result.error.issues[0]?.message || "Enter a valid email address");
+      return;
+    }
     setLoading(true);
-    const res = await api.post("/userAuth/resent-verification", { email });
+    const res = await api.post("/userAuth/resent-verification", { email: result.data });
     setLoading(false);
     if (res.success || res.statusCode === 200) {
-      setSent(true);
+      toast.success("Verification email sent.");
     } else {
-      setError(res.message || "Failed to resend verification email");
+      toast.error(res.message || "Failed to resend verification email");
     }
   };
 
   return (
     <AuthLayout title="Verify your email" subtitle="We sent a verification link to your email address">
-      {error && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4">
-          <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-      {sent && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-success-50 text-success-700 text-sm mb-4 animate-fade-in">
-          <CheckCircle size={16} className="mt-0.5 flex-shrink-0" />
-          <span>Verification email sent. Please check your inbox.</span>
-        </div>
-      )}
       <div className="flex flex-col items-center gap-4 py-4">
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-50">
           <Mail className="h-8 w-8 text-primary-500" />
@@ -58,7 +52,9 @@ export default function VerifyEmail() {
             placeholder="you@example.com"
             className="input"
             required
+            aria-invalid={!!fieldError}
           />
+          {fieldError && <p className="mt-1 text-xs text-error-600">{fieldError}</p>}
         </div>
         <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? (

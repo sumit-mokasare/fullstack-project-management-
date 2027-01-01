@@ -46,6 +46,10 @@ const userSchema = new Schema({
         type: Boolean,
         default: false
     },
+    emailNotifications: {
+        type: Boolean,
+        default: true,
+    },
     forgotPasswordToken: {
         type: String,
     },

@@ -35,6 +35,28 @@ const taskSchema = new Schema(
       default: TaskStatusEnum.TODO,
       required: true,
     },
+    position: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    dueDate: {
+      type: Date,
+      default: null,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+    deletedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    labels: {
+      type: [String],
+      default: [],
+    },
     attachments: {
       type: [
         {

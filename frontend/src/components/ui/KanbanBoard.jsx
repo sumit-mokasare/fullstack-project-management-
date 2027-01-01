@@ -64,6 +64,7 @@ export default function KanbanBoard({
   projectId,
   canMove,
   onMove,
+  onReorder,
   movingId,
   members = [],
   canAssign = false,
@@ -80,10 +81,38 @@ export default function KanbanBoard({
     e.preventDefault();
     setDragOver(null);
     setDraggingId(null);
+    setDropTarget(null);
     if (!canMove) return;
     const id = e.dataTransfer.getData("text/plain");
     const task = tasks.find((t) => t._id === id);
-    if (task && task.status !== status) onMove(id, status);
+    if (task) {
+      const position = tasks.filter((item) => item.status === status && item._id !== id).length;
+      onReorder(id, status, position);
+    }
+  };
+
+  const [dropTarget, setDropTarget] = useState(null);
+
+  const handleCardDrop = (event, targetTask, status, targetIndex) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragOver(null);
+    setDraggingId(null);
+    const placement = dropTarget?.taskId === targetTask._id ? dropTarget.placement : "before";
+    setDropTarget(null);
+    if (!canMove) return;
+    const taskId = event.dataTransfer.getData("text/plain");
+    const draggedTask = tasks.find((task) => task._id === taskId);
+    if (!draggedTask || draggedTask._id === targetTask._id) return;
+
+    let position = targetIndex + (placement === "after" ? 1 : 0);
+    if (draggedTask.status === status) {
+      const originalIndex = tasks
+        .filter((task) => task.status === status)
+        .findIndex((task) => task._id === taskId);
+      if (originalIndex < position) position -= 1;
+    }
+    onReorder(taskId, status, position);
   };
 
   const handleAssignChange = (task, userId) => {
@@ -141,8 +170,21 @@ export default function KanbanBoard({
                       onDragEnd={() => {
                         setDraggingId(null);
                         setDragOver(null);
+                        setDropTarget(null);
                       }}
-                      className={`rounded-xl bg-white shadow-sm border-l-4 ${col.edge} p-4 cursor-pointer hover:shadow-md transition-shadow ${draggingId === task._id ? "opacity-50" : ""}`}
+                      onDragOver={(event) => {
+                        if (!canMove || draggingId === task._id) return;
+                        event.preventDefault();
+                        const midpoint =
+                          event.currentTarget.getBoundingClientRect().top +
+                          event.currentTarget.getBoundingClientRect().height / 2;
+                        setDropTarget({
+                          taskId: task._id,
+                          placement: event.clientY > midpoint ? "after" : "before",
+                        });
+                      }}
+                      onDrop={(event) => handleCardDrop(event, task, col.id, colTasks.indexOf(task))}
+                      className={`rounded-xl bg-white shadow-sm border-l-4 ${col.edge} p-4 cursor-pointer hover:shadow-md transition-shadow ${draggingId === task._id ? "opacity-50" : ""} ${dropTarget?.taskId === task._id ? (dropTarget.placement === "before" ? "border-t-4 border-t-primary-500" : "border-b-4 border-b-primary-500") : ""}`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <h4 className="font-semibold text-gray-900 break-words">{task.title}</h4>

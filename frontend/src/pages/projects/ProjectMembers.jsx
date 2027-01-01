@@ -5,7 +5,6 @@ import {
   UserPlus,
   Trash2,
   Mail,
-  AlertCircle,
   User as UserIcon,
   Users,
   Shield,
@@ -20,6 +19,13 @@ import EmptyState from "@/components/ui/EmptyState";
 import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/context/ToastContext";
+import {
+  getApiFieldErrors,
+  getFirstFieldErrors,
+  projectMemberSchema,
+  projectRoleSchema,
+} from "@/lib/velidetorSchema";
 
 const roles = ["admin", "project_admin", "project_manger", "member"];
 const disabledClass = "disabled:opacity-50 disabled:cursor-not-allowed";
@@ -27,16 +33,18 @@ const disabledClass = "disabled:opacity-50 disabled:cursor-not-allowed";
 export default function ProjectMembers({ embedded = false, onChange }) {
   const { projectId } = useParams();
   const { user } = useAuth();
+  const toast = useToast();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState("member");
   const [actionLoading, setActionLoading] = useState(false);
-  const [actionError, setActionError] = useState("");
   const [editingRole, setEditingRole] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const fetchMembers = useCallback(async () => {
     setLoading(true);
@@ -62,32 +70,70 @@ export default function ProjectMembers({ embedded = false, onChange }) {
   const handleAdd = async (e) => {
     e.preventDefault();
     if (!can.manageMembers) return;
-    setActionError("");
+    setFieldErrors({});
+    const result = projectMemberSchema.safeParse({ email: newEmail, role: newRole });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
     setActionLoading(true);
-    const res = await api.post(`/project/${projectId}/member`, { email: newEmail, role: newRole });
+    const res = await api.post(`/project/${projectId}/member`, result.data);
     setActionLoading(false);
     if (res.success) {
       setShowAdd(false);
       setNewEmail("");
       setNewRole("member");
+      toast.success("Member added.");
       fetchMembers();
       onChange?.();
     } else {
-      setActionError(res.message || "Failed to add member");
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Failed to add member");
+    }
+  };
+
+  const handleInvite = async (e) => {
+    e.preventDefault();
+    if (!can.manageMembers) return;
+    setFieldErrors({});
+    const result = projectMemberSchema.safeParse({ email: newEmail, role: newRole });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
+    setActionLoading(true);
+    const res = await api.post(`/project/${projectId}/invitations`, result.data);
+    setActionLoading(false);
+    if (res.success) {
+      setShowInvite(false);
+      setNewEmail("");
+      setNewRole("member");
+      toast.success("Invitation email sent.");
+    } else {
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Failed to send invitation");
     }
   };
 
   const handleRoleChange = async (memberId, role) => {
     if (!can.manageMembers) return;
+    const result = projectRoleSchema.safeParse(role);
+    if (!result.success) {
+      toast.error(result.error.issues[0]?.message || "Select a valid role");
+      return;
+    }
     setActionLoading(true);
-    const res = await api.post(`/project/${projectId}/member/${memberId}`, { role });
+    const res = await api.post(`/project/${projectId}/member/${memberId}`, { role: result.data });
     setActionLoading(false);
     setEditingRole(null);
     if (res.success) {
+      toast.success("Member role updated.");
       fetchMembers();
       onChange?.();
     } else {
-      setError(res.message || "Failed to update role");
+      toast.error(res.message || "Failed to update role");
     }
   };
 
@@ -98,10 +144,11 @@ export default function ProjectMembers({ embedded = false, onChange }) {
     setActionLoading(false);
     setDeleteTarget(null);
     if (res.success) {
+      toast.success("Member removed.");
       fetchMembers();
       onChange?.();
     } else {
-      setError(res.message || "Failed to remove member");
+      toast.error(res.message || "Failed to remove member");
     }
   };
 
@@ -127,14 +174,24 @@ export default function ProjectMembers({ embedded = false, onChange }) {
               : "You can view members but only admins can change them"}
           </p>
         </div>
-        <button
-          onClick={() => setShowAdd(true)}
-          disabled={!can.manageMembers}
-          title={!can.manageMembers ? NO_PERMISSION_TEXT : undefined}
-          className={`btn-primary ${disabledClass}`}
-        >
-          <UserPlus size={18} /> Add Member
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setShowAdd(true)}
+            disabled={!can.manageMembers}
+            title={!can.manageMembers ? NO_PERMISSION_TEXT : undefined}
+            className={`btn-secondary ${disabledClass}`}
+          >
+            <UserPlus size={18} /> Add Member
+          </button>
+          <button
+            onClick={() => setShowInvite(true)}
+            disabled={!can.manageMembers}
+            title={!can.manageMembers ? NO_PERMISSION_TEXT : undefined}
+            className={`btn-primary ${disabledClass}`}
+          >
+            <Mail size={18} /> Invite by email
+          </button>
+        </div>
       </div>
       {members.length === 0 ? (
         <div className="card">
@@ -235,12 +292,6 @@ export default function ProjectMembers({ embedded = false, onChange }) {
         </div>
       )}
       <Modal isOpen={showAdd && can.manageMembers} onClose={() => setShowAdd(false)} title="Add Member" size="md">
-        {actionError && (
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4">
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            <span>{actionError}</span>
-          </div>
-        )}
         <form onSubmit={handleAdd} className="space-y-4">
           <div>
             <label className="label">Email address</label>
@@ -253,8 +304,10 @@ export default function ProjectMembers({ embedded = false, onChange }) {
                 placeholder="member@example.com"
                 className="input pl-10"
                 required
+                aria-invalid={!!fieldErrors.email}
               />
             </div>
+            {fieldErrors.email && <p className="mt-1 text-xs text-error-600">{fieldErrors.email}</p>}
             <p className="text-xs text-gray-400 mt-1">The user must already have an account</p>
           </div>
           <div>
@@ -266,12 +319,57 @@ export default function ProjectMembers({ embedded = false, onChange }) {
                 </option>
               ))}
             </select>
+            {fieldErrors.role && <p className="mt-1 text-xs text-error-600">{fieldErrors.role}</p>}
           </div>
           <div className="flex gap-3 pt-2">
             <button type="submit" disabled={actionLoading} className="btn-primary flex-1">
               {actionLoading ? <ButtonSpinner /> : "Add Member"}
             </button>
             <button type="button" onClick={() => setShowAdd(false)} className="btn-secondary">
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
+      <Modal
+        isOpen={showInvite && can.manageMembers}
+        onClose={() => setShowInvite(false)}
+        title="Invite to Project"
+        size="md"
+      >
+        <form onSubmit={handleInvite} className="space-y-4">
+          <div>
+            <label className="label" htmlFor="invite-email">Email address</label>
+            <input
+              id="invite-email"
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="teammate@example.com"
+              className="input"
+              required
+              aria-invalid={!!fieldErrors.email}
+            />
+            {fieldErrors.email && <p className="mt-1 text-xs text-error-600">{fieldErrors.email}</p>}
+            <p className="mt-1 text-xs text-gray-400">The invitation link is valid for 7 days.</p>
+          </div>
+          <div>
+            <label className="label" htmlFor="invite-role">Role</label>
+            <select
+              id="invite-role"
+              value={newRole}
+              onChange={(e) => setNewRole(e.target.value)}
+              className="input"
+            >
+              {roles.map((role) => <option key={role} value={role}>{role}</option>)}
+            </select>
+            {fieldErrors.role && <p className="mt-1 text-xs text-error-600">{fieldErrors.role}</p>}
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button type="submit" disabled={actionLoading} className="btn-primary flex-1">
+              {actionLoading ? <ButtonSpinner /> : "Send invitation"}
+            </button>
+            <button type="button" onClick={() => setShowInvite(false)} className="btn-secondary">
               Cancel
             </button>
           </div>

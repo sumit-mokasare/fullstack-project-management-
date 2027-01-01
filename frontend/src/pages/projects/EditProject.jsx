@@ -3,15 +3,19 @@ import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, AlertCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { ButtonSpinner } from "@/components/ui/Spinner";
+import { useToast } from "@/context/ToastContext";
+import { getApiFieldErrors, getFirstFieldErrors, projectSchema } from "@/lib/velidetorSchema";
 
 export default function EditProject() {
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -30,13 +34,22 @@ export default function EditProject() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setFieldErrors({});
+    const result = projectSchema.safeParse({ name, description });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
     setLoading(true);
-    const res = await api.patch(`/project/${projectId}`, { name, description });
+    const res = await api.patch(`/project/${projectId}`, result.data);
     setLoading(false);
     if (res.success) {
+      toast.success("Project changes saved.");
       navigate(`/projects/${projectId}`);
     } else {
-      setError(res.message || "Failed to update project");
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Failed to update project");
     }
   };
 
@@ -76,7 +89,9 @@ export default function EditProject() {
               className="input"
               required
               minLength={3}
+              aria-invalid={!!fieldErrors.name}
             />
+            {fieldErrors.name && <p className="mt-1 text-xs text-error-600">{fieldErrors.name}</p>}
           </div>
           <div>
             <label className="label">Description</label>
@@ -86,7 +101,9 @@ export default function EditProject() {
               className="input min-h-[120px] resize-y"
               required
               minLength={5}
+              aria-invalid={!!fieldErrors.description}
             />
+            {fieldErrors.description && <p className="mt-1 text-xs text-error-600">{fieldErrors.description}</p>}
           </div>
           <div className="flex gap-3">
             <button type="submit" disabled={loading} className="btn-primary flex-1">

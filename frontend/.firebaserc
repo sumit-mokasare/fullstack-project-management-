@@ -1,5 +1,14 @@
 {
   "projects": {
     "default": "taskflow-2k26"
+  },
+  "targets": {
+    "taskflow-2k26": {
+      "hosting": {
+        "promanager-v1": [
+          "promanager-v1"
+        ]
+      }
+    }
   }
 }

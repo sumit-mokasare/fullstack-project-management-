@@ -1,47 +1,42 @@
 import { useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { Lock, Eye, EyeOff, AlertCircle, CheckCircle } from "lucide-react";
+import { Lock, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "./AuthLayout";
 import { api } from "@/lib/api";
 import { ButtonSpinner } from "@/components/ui/Spinner";
+import { useToast } from "@/context/ToastContext";
+import { getFirstFieldErrors, resetPasswordSchema } from "@/lib/velidetorSchema";
 
 export default function ResetPassword() {
   const { token } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
+    setFieldErrors({});
+    const result = resetPasswordSchema.safeParse({ password });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
     setLoading(true);
-    const res = await api.post(`/userAuth/changePassword/${token}`, { password });
+    const res = await api.post(`/userAuth/changePassword/${token}`, result.data);
     setLoading(false);
     if (res.success) {
-      setSuccess(true);
+      toast.success("Password changed successfully.");
       setTimeout(() => navigate("/login"), 3000);
     } else {
-      setError(res.message || "Failed to reset password");
+      toast.error(res.message || "Failed to reset password");
     }
   };
 
   return (
     <AuthLayout title="Reset password" subtitle="Enter your new password">
-      {error && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4">
-          <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-      {success && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-success-50 text-success-700 text-sm mb-4 animate-fade-in">
-          <CheckCircle size={16} className="mt-0.5 flex-shrink-0" />
-          <span>Password changed successfully. Redirecting to login...</span>
-        </div>
-      )}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="label">New password</label>
@@ -55,7 +50,9 @@ export default function ResetPassword() {
               className="input pl-10 pr-10"
               required
               minLength={8}
+              aria-invalid={!!fieldErrors.password}
             />
+            {fieldErrors.password && <p className="mt-1 text-xs text-error-600">{fieldErrors.password}</p>}
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}

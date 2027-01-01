@@ -34,8 +34,10 @@ const sentMail = async (options) => {
 
     try {
         await transporter.sendMail(mail)
+        return true
     } catch (error) {
         console.log('Email failed' , error);
+        return false
     }
 
 

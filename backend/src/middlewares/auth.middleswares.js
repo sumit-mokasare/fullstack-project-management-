@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { ProjectMember } from '../models/projectmember.models.js';
 import { User } from '../models/user.models.js';
+import { Project } from '../models/project.models.js';
 import { apiError } from '../utils/api-error.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import jwt from 'jsonwebtoken';
@@ -91,6 +92,14 @@ const isProjctAdmin = (roles = []) =>
 
     if (!roles.includes(member.role)) {
       throw new apiError(403, "you don't have permission to perform this action");
+    }
+
+    const project = await Project.findById(projectId).select('archivedAt deletedAt');
+    if (!project || project.deletedAt) {
+      throw new apiError(404, 'Project not found');
+    }
+    if (req.method !== 'GET' && project.archivedAt) {
+      throw new apiError(409, 'Archived projects are read-only. Restore the project to make changes.');
     }
 
     req.projectMember = member

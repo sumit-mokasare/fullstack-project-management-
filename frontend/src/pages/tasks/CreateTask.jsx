@@ -1,22 +1,27 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, AlertCircle, Upload, X, FileText, User as UserIcon } from "lucide-react";
+import { ArrowLeft, Upload, X, FileText, User as UserIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import { ButtonSpinner } from "@/components/ui/Spinner";
+import { useToast } from "@/context/ToastContext";
+import { createTaskSchema, getApiFieldErrors, getFirstFieldErrors } from "@/lib/velidetorSchema";
 
 const statuses = ["todo", "in_progress", "done"];
 
 export default function CreateTask() {
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("todo");
   const [email, setEmail] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [labels, setLabels] = useState("");
   const [files, setFiles] = useState([]);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const fetchMembers = useCallback(async () => {
     const res = await api.get(`/project/getMember/${projectId}`);
@@ -37,22 +42,30 @@ export default function CreateTask() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
+    setFieldErrors({});
+    const result = createTaskSchema.safeParse({ title, description, status, email, dueDate, labels });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
     setLoading(true);
     const formData = new FormData();
-    formData.append("title", title);
-    formData.append("description", description);
-    formData.append("status", status);
-    formData.append("email", email);
+    Object.entries(result.data).forEach(([field, value]) => {
+      if (value !== undefined && value !== null && value !== "" && value.length !== 0) {
+        formData.append(field, value);
+      }
+    });
 
     files.forEach((f) => formData.append("files", f));
     const res = await api.post(`/task/${projectId}`, formData, true);
-    console.log(res);
     setLoading(false);
     if (res.success) {
+      toast.success("Task created.");
       navigate(`/projects/${projectId}`);
     } else {
-      setError(res.message || "Failed to create task");
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Failed to create task");
     }
   };
 
@@ -69,12 +82,6 @@ export default function CreateTask() {
         <p className="text-gray-500 mt-1">Assign a new task to a project member</p>
       </div>
       <div className="card p-6">
-        {error && (
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4">
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="label">Task Title</label>
@@ -86,7 +93,9 @@ export default function CreateTask() {
               className="input"
               required
               minLength={3}
+              aria-invalid={!!fieldErrors.title}
             />
+            {fieldErrors.title && <p className="mt-1 text-xs text-error-600">{fieldErrors.title}</p>}
           </div>
           <div>
             <label className="label">Description</label>
@@ -97,11 +106,19 @@ export default function CreateTask() {
               className="input min-h-[100px] resize-y"
               required
               minLength={5}
+              aria-invalid={!!fieldErrors.description}
             />
+            {fieldErrors.description && <p className="mt-1 text-xs text-error-600">{fieldErrors.description}</p>}
           </div>
           <div>
             <label className="label">Assign To</label>
-            <select value={email} onChange={(e) => setEmail(e.target.value)} className="input" required>
+            <select
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="input"
+              required
+              aria-invalid={!!fieldErrors.email}
+            >
               <option value="">Select a member</option>
               {members.map((m) => (
                 <option key={m._id} value={m.user?.email}>
@@ -109,19 +126,51 @@ export default function CreateTask() {
                 </option>
               ))}
             </select>
+            {fieldErrors.email && <p className="mt-1 text-xs text-error-600">{fieldErrors.email}</p>}
             {members.length === 0 && (
               <p className="text-xs text-warning-600 mt-1">No members found. Add members to the project first.</p>
             )}
           </div>
           <div>
             <label className="label">Status</label>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="input">
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              className="input"
+              aria-invalid={!!fieldErrors.status}
+            >
               {statuses.map((s) => (
                 <option key={s} value={s}>
                   {s.replace("_", " ")}
                 </option>
               ))}
             </select>
+            {fieldErrors.status && <p className="mt-1 text-xs text-error-600">{fieldErrors.status}</p>}
+          </div>
+          <div>
+            <label htmlFor="task-due-date" className="label">Due date (optional)</label>
+            <input
+              id="task-due-date"
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="input"
+              aria-invalid={!!fieldErrors.dueDate}
+            />
+            {fieldErrors.dueDate && <p className="mt-1 text-xs text-error-600">{fieldErrors.dueDate}</p>}
+          </div>
+          <div>
+            <label htmlFor="task-labels" className="label">Labels (comma separated, up to 10)</label>
+            <input
+              id="task-labels"
+              type="text"
+              value={labels}
+              onChange={(e) => setLabels(e.target.value)}
+              placeholder="design, urgent, backend"
+              className="input"
+              aria-invalid={!!fieldErrors.labels}
+            />
+            {fieldErrors.labels && <p className="mt-1 text-xs text-error-600">{fieldErrors.labels}</p>}
           </div>
           <div>
             <label className="label">Attachments (max 3 files, 10MB each)</label>

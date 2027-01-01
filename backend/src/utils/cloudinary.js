@@ -1,5 +1,5 @@
 import { v2 as cloudinary } from 'cloudinary';
-import fs from 'fs';
+import fs from 'node:fs/promises';
 import dotenv from 'dotenv';
 dotenv.config({
   path: './.env',
@@ -22,19 +22,34 @@ const uploadOnCloudinary = async (localFilepath) => {
       resource_type: 'auto',
     });
 
-    fs.unlinkSync(localFilepath); // delete temp file
-
     return response;
   } catch (error) {
     console.error('Cloudinary error:', error.message);
-    fs.unlinkSync(localFilepath);
     return null;
+  } finally {
+    if (localFilepath) {
+      await removeLocalFile(localFilepath).catch((error) => {
+        console.error('Failed to remove temporary upload', error);
+      });
+    }
+  }
+};
+
+const removeLocalFile = async (localFilepath) => {
+  try {
+    await fs.unlink(localFilepath);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
   }
 };
 
 const deleteFromCloudinary = async (publicId) => {
   try {
     const result = await cloudinary.uploader.destroy(publicId);
+    if (!['ok', 'not found'].includes(result.result)) {
+      console.error('cloudinary delete returned an unsuccessful result', result);
+      return null;
+    }
     console.log('cloudinary delete result :: ', result);
 
     return { result };
@@ -44,4 +59,4 @@ const deleteFromCloudinary = async (publicId) => {
   }
 };
 
-export { uploadOnCloudinary, deleteFromCloudinary };
+export { uploadOnCloudinary, deleteFromCloudinary, removeLocalFile };

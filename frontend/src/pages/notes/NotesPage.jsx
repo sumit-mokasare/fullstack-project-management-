@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, StickyNote, Plus, Trash2, Pencil, AlertCircle, User as UserIcon } from "lucide-react";
+import { ArrowLeft, StickyNote, Plus, Trash2, Pencil, User as UserIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import { useProjectPermissions } from "@/hooks/useProjectPermissions";
 import { NO_PERMISSION_TEXT } from "@/lib/permissions";
@@ -9,6 +9,8 @@ import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/context/ToastContext";
+import { getApiFieldErrors, getFirstFieldErrors, noteSchema } from "@/lib/velidetorSchema";
 
 const disabledClass = "disabled:opacity-50 disabled:cursor-not-allowed";
 
@@ -17,6 +19,7 @@ const disabledClass = "disabled:opacity-50 disabled:cursor-not-allowed";
 // - can:      permissions object from the parent (skips an extra request)
 export default function NotesPage({ embedded = false, can: canFromParent }) {
   const { projectId } = useParams();
+  const toast = useToast();
   const { can: canFromHook } = useProjectPermissions(projectId, { skip: !!canFromParent });
   const can = canFromParent || canFromHook;
 
@@ -28,8 +31,7 @@ export default function NotesPage({ embedded = false, can: canFromParent }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [content, setContent] = useState("");
-  const [actionError, setActionError] = useState("");
-  const [pageError, setPageError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const fetchNotes = useCallback(async () => {
     setLoading(true);
@@ -48,59 +50,75 @@ export default function NotesPage({ embedded = false, can: canFromParent }) {
   }, [fetchNotes]);
 
   const openCreate = () => {
-    setActionError("");
+    setFieldErrors({});
     setContent("");
     setShowCreate(true);
   };
 
   const openEdit = (note) => {
-    setActionError("");
+    setFieldErrors({});
     setShowEdit(note);
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!can.createNote) return;
-    setActionError("");
+    setFieldErrors({});
+    const result = noteSchema.safeParse({ content });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
     setActionLoading(true);
-    const res = await api.post(`/note/${projectId}`, { content });
+    const res = await api.post(`/note/${projectId}`, result.data);
     setActionLoading(false);
     if (res.success) {
       setNotes([res.data, ...notes]);
       setContent("");
       setShowCreate(false);
+      toast.success("Note added.");
     } else {
-      setActionError(res.message || "Failed to create note");
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Failed to create note");
     }
   };
 
   const handleEdit = async (e) => {
     e.preventDefault();
     if (!can.editNote) return;
-    setActionError("");
+    setFieldErrors({});
+    const result = noteSchema.safeParse({ content: showEdit.content });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
     setActionLoading(true);
-    const res = await api.put(`/note/${projectId}/notes/${showEdit._id}`, { content: showEdit.content });
+    const res = await api.put(`/note/${projectId}/notes/${showEdit._id}`, result.data);
     setActionLoading(false);
     if (res.success) {
       setNotes(notes.map((n) => (n._id === showEdit._id ? res.data : n)));
       setShowEdit(null);
+      toast.success("Note changes saved.");
     } else {
-      setActionError(res.message || "Failed to update note");
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Failed to update note");
     }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget || !can.deleteNote) return;
     const target = deleteTarget;
-    setPageError("");
     setActionLoading(true);
     const res = await api.delete(`/note/${projectId}/notes/${target._id}`);
     setActionLoading(false);
     setDeleteTarget(null);
     if (res.success) {
       setNotes(notes.filter((n) => n._id !== target._id));
+      toast.success("Note deleted.");
     } else {
-      setPageError(res.message || "Failed to delete note");
+      toast.error(res.message || "Failed to delete note");
     }
   };
 
@@ -135,13 +153,6 @@ export default function NotesPage({ embedded = false, can: canFromParent }) {
         </div>
         {addButton}
       </div>
-
-      {pageError && (
-        <div role="alert" className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm">
-          <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-          <span>{pageError}</span>
-        </div>
-      )}
 
       {notes.length === 0 ? (
         <div className="card">
@@ -202,12 +213,6 @@ export default function NotesPage({ embedded = false, can: canFromParent }) {
       )}
 
       <Modal isOpen={showCreate && can.createNote} onClose={() => setShowCreate(false)} title="Add Note" size="md">
-        {actionError && (
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4">
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            <span>{actionError}</span>
-          </div>
-        )}
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
             <label className="label">Note Content</label>
@@ -217,7 +222,9 @@ export default function NotesPage({ embedded = false, can: canFromParent }) {
               placeholder="Write your note here..."
               className="input min-h-[120px] resize-y"
               required
+              aria-invalid={!!fieldErrors.content}
             />
+            {fieldErrors.content && <p className="mt-1 text-xs text-error-600">{fieldErrors.content}</p>}
           </div>
           <div className="flex gap-3">
             <button type="submit" disabled={actionLoading} className="btn-primary flex-1">
@@ -231,12 +238,6 @@ export default function NotesPage({ embedded = false, can: canFromParent }) {
       </Modal>
 
       <Modal isOpen={!!showEdit && can.editNote} onClose={() => setShowEdit(null)} title="Edit Note" size="md">
-        {actionError && (
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4">
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            <span>{actionError}</span>
-          </div>
-        )}
         {showEdit && (
           <form onSubmit={handleEdit} className="space-y-4">
             <div>
@@ -246,7 +247,9 @@ export default function NotesPage({ embedded = false, can: canFromParent }) {
                 onChange={(e) => setShowEdit({ ...showEdit, content: e.target.value })}
                 className="input min-h-[120px] resize-y"
                 required
+                aria-invalid={!!fieldErrors.content}
               />
+              {fieldErrors.content && <p className="mt-1 text-xs text-error-600">{fieldErrors.content}</p>}
             </div>
             <div className="flex gap-3">
               <button type="submit" disabled={actionLoading} className="btn-primary flex-1">

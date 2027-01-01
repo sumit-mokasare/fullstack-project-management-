@@ -11,6 +11,21 @@
     <meta property="og:image" content="https://bolt.new/static/og_default.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://bolt.new/static/og_default.png">
+    <script>
+      try {
+        const preference = localStorage.getItem("app-theme");
+        const dark = preference === "dark" ||
+          (preference !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) document.documentElement.classList.add("dark");
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      } catch {
+        const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (dark) {
+          document.documentElement.classList.add("dark");
+        }
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

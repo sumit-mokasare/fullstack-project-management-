@@ -37,9 +37,10 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    await api.post("/userAuth/logoutUser", {});
+    const res = await api.post("/userAuth/logoutUser", {});
     api.clearTokens();
     setUser(null);
+    return res;
   };
 
   const value = {

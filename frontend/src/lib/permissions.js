@@ -19,6 +19,10 @@ const NONE = {
   createNote: false,
   editNote: false,
   deleteNote: false,
+  readComments: false,
+  addComment: false,
+  editComment: false,
+  deleteComment: false,
 };
 
 const PERMISSIONS = {
@@ -37,6 +41,10 @@ const PERMISSIONS = {
     createNote: true,
     editNote: true,
     deleteNote: true,
+    readComments: true,
+    addComment: true,
+    editComment: true,
+    deleteComment: true,
   },
   project_admin: {
     editProject: true,
@@ -53,6 +61,10 @@ const PERMISSIONS = {
     createNote: true,
     editNote: true,
     deleteNote: true,
+    readComments: true,
+    addComment: true,
+    editComment: true,
+    deleteComment: true,
   },
   project_manger: {
     ...NONE,
@@ -65,11 +77,19 @@ const PERMISSIONS = {
     deleteSubtask: true,
     createNote: true,
     editNote: true,
+    readComments: true,
+    addComment: true,
+    editComment: true,
+    deleteComment: true,
   },
   member: {
     ...NONE,
     changeStatus: true,
     toggleSubtask: true, // can tick subtasks, but can't add or delete them
+    readComments: true,
+    addComment: true,
+    editComment: true,
+    deleteComment: true,
   },
 };
 

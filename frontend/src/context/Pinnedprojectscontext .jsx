@@ -59,13 +59,15 @@ export function PinnedProjectsProvider({ children }) {
     [pinned, save],
   );
 
-  // Keep names fresh and drop projects that no longer exist
+  // Paginated lists can omit pinned projects that are on a different page.
   const syncPinned = useCallback(
     (projects) => {
       if (!Array.isArray(projects) || pinned.length === 0) return;
       const byId = new Map(projects.map((p) => [p._id, p]));
-      const next = pinned.filter((p) => byId.has(p._id)).map((p) => ({ _id: p._id, name: byId.get(p._id).name }));
-      const changed = next.length !== pinned.length || next.some((p, i) => p.name !== pinned[i].name);
+      const next = pinned.map((project) =>
+        byId.has(project._id) ? { _id: project._id, name: byId.get(project._id).name } : project
+      );
+      const changed = next.some((p, i) => p.name !== pinned[i].name);
       if (changed) save(next);
     },
     [pinned, save],

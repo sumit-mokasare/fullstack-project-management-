@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "target": "promanager-v1",
     "public": "dist",
     "ignore": [
       "firebase.json",

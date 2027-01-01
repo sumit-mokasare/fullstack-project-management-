@@ -111,10 +111,6 @@ const verifyEmail = asyncHandler(async (req, res) => {
 const resendVerificationEmail = asyncHandler(async (req, res) => {
   const { email } = req.body;
 
-  if (!email) {
-    throw new apiError(400, 'Email is required', false);
-  }
-
   const user = await User.findOne({ email });
 
   if (!user) {

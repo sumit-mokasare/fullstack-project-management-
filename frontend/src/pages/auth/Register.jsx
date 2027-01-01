@@ -1,19 +1,20 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mail, Lock, User, Eye, EyeOff, AlertCircle, Upload } from "lucide-react";
+import { Mail, Lock, User, Eye, EyeOff, Upload } from "lucide-react";
 import AuthLayout from "./AuthLayout";
 import { api } from "@/lib/api";
 import { ButtonSpinner } from "@/components/ui/Spinner";
-import { registerSchema } from "../../lib/velidetorSchema";
+import { getApiFieldErrors, getFirstFieldErrors, registerSchema } from "@/lib/velidetorSchema";
+import { useToast } from "@/context/ToastContext";
 
 export default function Register() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [form, setForm] = useState({ fullname: "", email: "", username: "", password: "" });
   const [avatar, setAvatar] = useState(null);
   const [preview, setPreview] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
 
   const handleChange = (e) => {
@@ -28,48 +29,37 @@ export default function Register() {
   };
 
   const handleSubmit = async (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-    setFieldErrors({ ...fieldErrors, [e.target.name]: undefined });
     e.preventDefault();
-    setError("");
 
     const result = registerSchema.safeParse({ ...form, avatar });
     if (!result.success) {
-      const errors = {};
-      result.error.issues.forEach((i) => {
-        if (!errors[i.path[0]]) errors[i.path[0]] = i.message;
-      });
-      setFieldErrors(errors);
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
       return;
     }
     setFieldErrors({});
 
     setLoading(true);
     const formData = new FormData();
-    formData.append("fullname", form.fullname);
-    formData.append("email", form.email);
-    formData.append("username", form.username);
-    formData.append("password", form.password);
+    formData.append("fullname", result.data.fullname);
+    formData.append("email", result.data.email);
+    formData.append("username", result.data.username);
+    formData.append("password", result.data.password);
     if (avatar) formData.append("avatar", avatar);
     const res = await api.post("/userAuth/register", formData, true);
-    console.log("response +++ ", res);
 
     setLoading(false);
     if (res.success) {
+      toast.success("Account created. Check your email to verify it.");
       navigate("/verify-email", { state: { email: form.email } });
     } else {
-      setError(res.message || "Registration failed");
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Registration failed");
     }
   };
 
   return (
     <AuthLayout title="Create your account" subtitle="Sign up to start managing your projects">
-      {error && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4 animate-fade-in">
-          <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="flex justify-center mb-2">
           <label className="relative cursor-pointer group">

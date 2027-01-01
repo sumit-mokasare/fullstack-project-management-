@@ -6,12 +6,15 @@ import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { ButtonSpinner } from "@/components/ui/Spinner";
 import { loginSchema } from "../../lib/velidetorSchema";
+import { getFirstFieldErrors } from "@/lib/velidetorSchema";
+import { useToast } from "@/context/ToastContext";
 
 // Backend rejects unverified users with "Please verify your email"
 const isUnverified = (res) => res?.statusCode === 403 || /verify your email/i.test(res?.message || "");
 
 export default function Login() {
   const { login } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname || "/dashboard";
@@ -27,7 +30,6 @@ export default function Login() {
   // Resend verification fallback
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resending, setResending] = useState(false);
-  const [resendMsg, setResendMsg] = useState("");
 
   const clearFieldError = (field) => setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
 
@@ -35,18 +37,12 @@ export default function Login() {
     e.preventDefault();
     setError("");
     setNeedsVerification(false);
-    setResendMsg("");
     setFieldErrors({});
 
     const result = loginSchema.safeParse({ email, password });
 
     if (!result.success) {
-      const errors = {};
-      result.error.issues.forEach((issue) => {
-        const field = issue.path[0];
-        if (!errors[field]) errors[field] = issue.message;
-      });
-      setFieldErrors(errors);
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
       return;
     }
 
@@ -54,13 +50,18 @@ export default function Login() {
     try {
       const res = await login(result.data.email, result.data.password);
       if (res?.success) {
+        toast.success("Signed in.");
         navigate(from, { replace: true });
       } else {
-        setError(res?.message || "Login failed");
-        if (isUnverified(res)) setNeedsVerification(true);
+        if (isUnverified(res)) {
+          setError(res?.message || "Please verify your email");
+          setNeedsVerification(true);
+        } else {
+          toast.error(res?.message || "Login failed");
+        }
       }
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || "Something went wrong. Please try again.");
+      toast.error(err?.response?.data?.message || err?.message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -68,16 +69,12 @@ export default function Login() {
 
   const handleResend = async () => {
     setResending(true);
-    setResendMsg("");
     try {
       const res = await api.post("/userAuth/resent-verification", { email: email.trim() });
-      setResendMsg(
-        res?.success || res?.statusCode === 200
-          ? "Verification email sent. Check your inbox."
-          : res?.message || "Could not send the email. Try again.",
-      );
+      if (res?.success || res?.statusCode === 200) toast.success("Verification email sent. Check your inbox.");
+      else toast.error(res?.message || "Could not send the email. Try again.");
     } catch (err) {
-      setResendMsg(err?.response?.data?.message || err?.message || "Could not send the email. Try again.");
+      toast.error(err?.response?.data?.message || err?.message || "Could not send the email. Try again.");
     } finally {
       setResending(false);
     }
@@ -114,7 +111,6 @@ export default function Login() {
               >
                 {resending ? "Sending..." : "Resend verification email"}
               </button>
-              {resendMsg && <p className="mt-2 text-gray-700">{resendMsg}</p>}
             </div>
           )}
         </div>

@@ -1,8 +1,11 @@
 import { Fragment, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { LayoutDashboard, FolderKanban, CheckSquare, Settings, LogOut, Menu, X, User } from "lucide-react";
+import { LayoutDashboard, FolderKanban, CheckSquare, Settings, LogOut, Menu, X, Moon, Sun } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import PinnedProjects from "../ui/Pinnedprojects";
+import { useToast } from "@/context/ToastContext";
+import { useTheme } from "@/context/ThemeContext";
+import NotificationBell from "@/components/notifications/NotificationBell";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -11,11 +14,15 @@ const navItems = [
 
 export default function Sidebar() {
   const { user, logout } = useAuth();
+  const toast = useToast();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = async () => {
-    await logout();
+    const res = await logout();
+    if (res?.success) toast.success("Signed out.");
+    else toast.error(res?.message || "Could not complete sign out on the server.");
     navigate("/login");
   };
 
@@ -29,6 +36,7 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <NotificationBell onNavigate={() => setMobileOpen(false)} />
         {navItems.map((item) => (
           <Fragment key={item.to}>
             <NavLink
@@ -69,6 +77,15 @@ export default function Sidebar() {
           </div>
         </div>
         <div className="mt-2 space-y-1">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors"
+          >
+            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+            {isDark ? "Light mode" : "Dark mode"}
+          </button>
           <NavLink
             to="/profile"
             onClick={() => setMobileOpen(false)}

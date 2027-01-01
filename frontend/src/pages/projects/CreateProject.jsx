@@ -1,26 +1,37 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, AlertCircle } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
 import { ButtonSpinner } from "@/components/ui/Spinner";
+import { useToast } from "@/context/ToastContext";
+import { getApiFieldErrors, getFirstFieldErrors, projectSchema } from "@/lib/velidetorSchema";
 
 export default function CreateProject() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
+    setFieldErrors({});
+    const result = projectSchema.safeParse({ name, description });
+    if (!result.success) {
+      setFieldErrors(getFirstFieldErrors(result.error.issues));
+      return;
+    }
     setLoading(true);
-    const res = await api.post("/project/createProject", { name, description });
+    const res = await api.post("/project/createProject", result.data);
     setLoading(false);
     if (res.success) {
+      toast.success("Project created.");
       navigate(`/projects/${res.data._id}`);
     } else {
-      setError(res.message || "Failed to create project");
+      const apiErrors = getApiFieldErrors(res);
+      if (Object.keys(apiErrors).length) setFieldErrors(apiErrors);
+      else toast.error(res.message || "Failed to create project");
     }
   };
 
@@ -37,12 +48,6 @@ export default function CreateProject() {
         <p className="text-gray-500 mt-1">Set up a new project for your team</p>
       </div>
       <div className="card p-6">
-        {error && (
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-error-50 text-error-700 text-sm mb-4">
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="label">Project Name</label>
@@ -54,7 +59,9 @@ export default function CreateProject() {
               className="input"
               required
               minLength={3}
+              aria-invalid={!!fieldErrors.name}
             />
+            {fieldErrors.name && <p className="mt-1 text-xs text-error-600">{fieldErrors.name}</p>}
             <p className="text-xs text-gray-400 mt-1">At least 3 characters</p>
           </div>
           <div>
@@ -66,7 +73,9 @@ export default function CreateProject() {
               className="input min-h-[120px] resize-y"
               required
               minLength={5}
+              aria-invalid={!!fieldErrors.description}
             />
+            {fieldErrors.description && <p className="mt-1 text-xs text-error-600">{fieldErrors.description}</p>}
             <p className="text-xs text-gray-400 mt-1">At least 5 characters</p>
           </div>
           <div className="flex gap-3">

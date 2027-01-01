@@ -1,21 +1,19 @@
-import { validationResult } from 'express-validator';
 import { apiError } from '../utils/api-error.js';
-export const validate = (req, res, next) => {
-  const error = validationResult(req);
-  // console.log('validation error massage', error);
 
-  if (error.isEmpty()) {
-    return next();
+export const validate = (schema) => (req, res, next) => {
+  const result = schema.safeParse(req.body ?? {});
+
+  if (!result.success) {
+    const fieldErrors = {};
+    for (const issue of result.error.issues) {
+      const field = issue.path.join('.') || '_';
+      if (!fieldErrors[field]) fieldErrors[field] = issue.message;
+    }
+    return next(new apiError(400, 'Request validation failed', fieldErrors));
   }
-  const extractedError = [];
 
-  error.array().map((err) =>
-    extractedError.push({
-      [err.path]: err.msg,
-    })
-  );
-
-  throw new apiError(402, 'Recieved data is not valid', extractedError);
+  req.body = result.data;
+  return next();
 };
 
 export default validate;
